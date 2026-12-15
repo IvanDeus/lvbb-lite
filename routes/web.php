@@ -28,6 +28,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/post/new', [PostController::class, 'store'])->name('post_store');
 
     Route::post('/post/{post}', [PostController::class, 'storeComment'])->whereNumber('post')->name('comment_store');
+    Route::post('/post/{post}/thank', [PostController::class, 'thank'])->whereNumber('post')->name('post_thank_store');
 
     // Not in djbb-lite's urls.py: the board has no other place to change a user's own data. Django
     // posts both /profile forms to one URL; here the password form gets a route of its own.

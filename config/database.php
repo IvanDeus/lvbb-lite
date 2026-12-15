@@ -45,6 +45,7 @@ return [
                 'auth_user_user_permissions',
                 'board_comment',
                 'board_post',
+                'board_thank',
                 'django_admin_log',
                 'django_content_type',
                 'django_migrations',

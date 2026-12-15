@@ -16,7 +16,7 @@ class PostController extends Controller
     public function index(): View
     {
         return view('posts.index', [
-            'posts' => Post::with('author')->withCount('comments')->latest('created_at')->get(),
+            'posts' => Post::with('author')->withCount(['comments', 'thanks'])->latest('created_at')->get(),
         ]);
     }
 
@@ -28,7 +28,7 @@ class PostController extends Controller
      */
     public function show(Request $request, string $post): View|Response
     {
-        $found = Post::find((int) $post);
+        $found = Post::withCount('thanks')->find((int) $post);
 
         if ($found === null) {
             return response()->view('posts.missing', [], 404);
@@ -40,7 +40,30 @@ class PostController extends Controller
             'post' => $found,
             'comments' => Comment::paginateWithin($found->comments()->with('author'), $request->integer('page')),
             'canManage' => $found->canBeManagedBy($request->user()),
+            'thanksCount' => (int) $found->thanks_count,
+            'thanked' => $request->user() !== null
+                && $found->thanks()->where('user_id', (int) $request->user()->id)->exists(),
         ]);
+    }
+
+    /**
+     * Toggle the signed-in writer's thank on a post. The route sits behind `auth`, so a guest is
+     * sent to the login page and a logged-in GET answers 405 because only POST is registered.
+     * `page` rides along in a hidden field so the writer returns to the replies they were reading.
+     */
+    public function thank(Request $request, Post $post): RedirectResponse
+    {
+        $existing = $post->thanks()->where('user_id', (int) $request->user()->id)->first();
+
+        if ($existing !== null) {
+            $existing->delete();
+        } else {
+            $post->thanks()->create(['user_id' => (int) $request->user()->id]);
+        }
+
+        $page = $request->integer('page');
+
+        return redirect()->route('post_detail', $page > 1 ? ['post' => $post, 'page' => $page] : $post);
     }
 
     public function storeComment(CommentRequest $request, Post $post): RedirectResponse

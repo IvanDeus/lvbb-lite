@@ -7,6 +7,18 @@
     <h2>{{ $post->title }}</h2>
     <p class="meta"><a href="{{ route('user_detail', $post->author->username) }}"><img class="avatar" src="{{ $post->author->avatarUrl() }}" alt="" width="24" height="24">{{ $post->author->username }}</a> &middot; {{ $post->created_at->format('Y-m-d H:i') }}</p>
     <p class="body">{{ $post->body }}</p>
+    <div class="actions">
+      <span>{{ $thanksCount }} {{ Str::plural('thank', $thanksCount) }}</span>
+      @auth
+        <form method="post" action="{{ route('post_thank_store', $post) }}">
+          @csrf
+          @if ($comments->currentPage() > 1)
+            <input type="hidden" name="page" value="{{ $comments->currentPage() }}">
+          @endif
+          <button type="submit">{{ $thanked ? 'unthank' : 'thank' }}</button>
+        </form>
+      @endauth
+    </div>
     @if ($canManage)
       <div class="actions">
         <a href="{{ route('post_update', $post) }}">edit</a>

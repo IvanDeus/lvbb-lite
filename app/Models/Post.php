@@ -30,6 +30,11 @@ class Post extends Model
         return $this->hasMany(Comment::class)->orderBy('created_at')->orderBy('id');
     }
 
+    public function thanks(): HasMany
+    {
+        return $this->hasMany(Thank::class);
+    }
+
     public function canBeManagedBy(?User $user): bool
     {
         return $user !== null && ($user->is_staff || $this->author_id === $user->id);

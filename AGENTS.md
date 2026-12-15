@@ -1,6 +1,6 @@
 # lvbb-lite
 
-A Laravel 13 bulletin board. Small: three models, five controllers, Blade views with inline CSS. No
+A Laravel 13 bulletin board. Small: four models, five controllers, Blade views with inline CSS. No
 starter kit, no Node build step, no Tailwind.
 
 ## Non-negotiables
@@ -10,7 +10,7 @@ starter kit, no Node build step, no Tailwind.
 - **This database holds live board data.** Never run `migrate:fresh`, `migrate:reset`, or
   `db:wipe`. Since 2026-10-21 the connection points at a Neon project carrying only this app's
   tables — `board:import-django` reports the legacy tables missing and `ImportDjangoDataTest` skips
-  itself. The 12 tables stay listed under `dont_drop` as a backstop for any database where they do
+  itself. The 13 tables stay listed under `dont_drop` as a backstop for any database where they do
   coexist, including a local cluster set up per README §1b, which starts with only these tables too.
 - **Tests roll back, they do not migrate.** `tests/TestCase.php` uses `DatabaseTransactions`.
   Do not switch it to `RefreshDatabase`.
@@ -92,6 +92,13 @@ starter kit, no Node build step, no Tailwind.
   it saturates a 20-digit id at `PHP_INT_MAX`, so oversized ids stay missing posts rather than
   Postgres out-of-range errors. `/user/{username}` is the opposite case on purpose — `firstOrFail()`,
   because there is no missing-member template.
+- **Thanks are one row per writer and post.** `thanks` carries a unique `(post_id, user_id)` pair;
+  `POST /post/{post}/thank` (`post_thank_store`, behind `auth`) toggles that row and redirects back
+  to the thread with `page` when it was supplied. The count is `Post::thanks()` loaded with
+  `withCount('thanks')`, and the public `/user/{username}` total is `User::thanksReceived()`
+  (`hasManyThrough(Thank, Post, 'author_id', 'post_id')`) — visible to guests and staff alike. A
+  guest POST goes to `/login`, a logged-in GET is a `405`, and deleting a post or author cascades
+  its thanks. `board_thank` is in `dont_drop` alongside the other Django tables.
 - **Every comment list is ten to a page, oldest first.** `Comment::PER_PAGE` is the number and
   `Comment::paginateWithin()` is the only way to ask for a page of it: it clamps the requested page into
   the range that exists *before* running the query, because `?page=99` on a three-reply thread otherwise
@@ -141,7 +148,7 @@ starter kit, no Node build step, no Tailwind.
 
 ```bash
 php artisan serve --host=127.0.0.1 --port=7112   # dev server (0.0.0.0 to answer on every interface)
-php artisan test                                 # 111 feature tests, against the configured database
+php artisan test                                 # 120 feature tests, against the configured database
 vendor/bin/pint                                  # fix style (pint --test to check)
 php artisan migrate                              # apply the migrations to Neon or to a local cluster
 ```

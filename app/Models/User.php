@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
 #[Fillable(['username', 'email', 'password', 'avatar'])]
@@ -48,6 +49,15 @@ class User extends Authenticatable
     public function comments(): HasMany
     {
         return $this->hasMany(Comment::class);
+    }
+
+    /**
+     * Every thank given to a post this account wrote - the number the public member page prints.
+     * `posts.author_id` is the one non-default key here; `thanks.post_id` is the stock second key.
+     */
+    public function thanksReceived(): HasManyThrough
+    {
+        return $this->hasManyThrough(Thank::class, Post::class, 'author_id', 'post_id');
     }
 
     /**

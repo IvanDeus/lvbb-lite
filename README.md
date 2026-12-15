@@ -10,6 +10,9 @@ A deliberately small bulletin board built with Laravel. No starter kit, no Boots
   ellipsis counted.
 - **Comments** — ten to a page under each post, oldest first, created by logged-in users. A reply sends
   its author to the page that holds it.
+- **Thanks** — signed-in writers can thank or unthank any post once from its thread; the index and
+  thread show the count, and the public member page shows the total thanks that writer's posts have
+  received for everyone.
 - **Author-only editing** — you can edit or delete your own posts.
 - **Staff override** — staff users can edit or delete *anyone's* post.
 - **`/admin`** — a hand-rolled list of posts and comments with delete buttons, staff only.
@@ -148,7 +151,7 @@ there.
 2. **`channel_binding` is not a Laravel connection key.** The stock `PostgresConnector` would drop
    it silently, leaving SCRAM channel binding off. `app/Database/Connectors/PostgresConnector.php`
    adds it to the DSN and is bound in `AppServiceProvider` under `db.connector.pgsql`.
-3. **`dont_drop` guards somebody else's tables.** `config/database.php` lists 12 tables belonging to
+3. **`dont_drop` guards somebody else's tables.** `config/database.php` lists 13 tables belonging to
    the board this project was ported from under `dont_drop`, so `migrate:fresh` and `db:wipe` skip
    them instead of deleting a schema they do not own. The current database holds none of them, but
    neither command is ever the right thing to run against a live board anyway.
@@ -205,13 +208,14 @@ page this app writes itself, because nothing here generates an admin for it.
 | `GET`      | `/`                         | `post_list`           | `PostController@index` | public                   |
 | `GET`      | `/post/{post}`              | `post_detail`         | `@show`                | public, own 404 page, ten replies a page |
 | `POST`     | `/post/{post}`              | `comment_store`       | `@storeComment`        | login required           |
+| `POST`     | `/post/{post}/thank`        | `post_thank_store`    | `@thank`               | login required; toggles one thank |
 | `GET`      | `/post/new`                 | `post_create`         | `@create`              | login required           |
 | `POST`     | `/post/new`                 | `post_store`          | `@store`               | login required           |
 | `GET`      | `/post/{post}/edit`         | `post_update`         | `@edit`                | author or staff          |
 | `POST`     | `/post/{post}/edit`         | `post_update_store`   | `@update`              | author or staff          |
 | `GET`      | `/post/{post}/delete`       | `post_delete`         | `@confirmDelete`       | author or staff          |
 | `POST`     | `/post/{post}/delete`       | `post_delete_store`   | `@destroy`             | author or staff          |
-| `GET`      | `/user/{username}`          | `user_detail`         | `UserController@show` | public, e-mail staff-only |
+| `GET`      | `/user/{username}`          | `user_detail`         | `UserController@show` | public, e-mail staff-only, thanks total public |
 | `GET`      | `/members`                  | `member_list`         | `UserController@index` | staff, linked from the footer |
 | `POST`     | `/members/{member}/role`    | `member_role_store`   | `@updateRole`          | staff, never the admin's own row |
 | `GET`      | `/login`                    | `login`               | `AuthController@showLogin` |                        |
@@ -259,6 +263,8 @@ that page may end the right to use it.
 
 `comment_store` sits behind the `auth` middleware rather than trusting a template to keep the form
 away from a guest, so an anonymous POST to a post's URL is a redirect to `/login` and not a write.
+`post_thank_store` sits in the same group, so a guest's thank POST is redirected to `/login`, a
+logged-in GET is a `405`, and a second POST toggles the writer's own thank row back off.
 
 Two rules about names are worth stating. The login lookup is **case-sensitive**
 (`user` ≠ `USER`), while the signup check is **case-insensitive** — a name that differs from an
@@ -410,6 +416,23 @@ over-long digit string at `PHP_INT_MAX` — so `/post/99999999999999999999` is a
 than a Postgres integer-out-of-range 500. That cast plus `whereNumber` is what makes an id an integer
 or nothing.
 
+### Thanks on posts
+
+`App\Models\Thank` is one writer's thanks on one post, stored in `thanks` (migration
+`2026_12_15_000000_create_thanks_table`) with `post_id`, `user_id`, `created_at` and a unique
+`(post_id, user_id)` pair so a writer can thank the same post only once. The button under a post on
+`/post/{post}` posts to `POST /post/{post}/thank` (`PostController@thank`, route `post_thank_store`)
+and toggles: the first POST creates the row and the next deletes it, so the button reads `thank` or
+`unthank`. The route is behind `auth`, so a guest POST is redirected to `/login`, and only POST is
+registered, so a logged-in GET is a `405`. `page` rides along in a hidden field so a thank clicked on
+page two of replies returns to page two.
+
+The count is loaded with `withCount('thanks')` on both the index and the thread. `/user/{username}`
+prints `N thanks received` — `User::thanksReceived()` is a `hasManyThrough(Thank, Post)` across every
+post that account wrote — and it is public like the face and name: guests and logged-in readers see
+the same figure, while the e-mail line stays staff-only. Deleting a post or an author cascades its
+thanks away.
+
 ### The three footer numbers
 
 Every page closes with a small bordered panel above the credit line: `5 users · 4 comments ·
@@ -461,7 +484,7 @@ of it.
 │   │   ├── Middleware/       # EnsureUserIsStaff (alias: staff)
 │   │   └── Requests/         # PostRequest, CommentRequest, RegisterRequest, ProfileRequest,
 │   │                         # PasswordRequest, and Concerns/GathersAvatar, the shared avatar rules
-│   ├── Models/               # Post, Comment, User
+│   ├── Models/               # Post, Comment, Thank, User
 │   ├── Services/             # AvatarResizer (GD crop + resample), AvatarStore (write + cleanup)
 │   ├── Validation/PasswordSimilarity.php  # the similarity rule inside PasswordRequest
 │   └── View/Composers/BoardCounts.php     # the three footer numbers, on every page
@@ -472,7 +495,7 @@ of it.
 │   └── hashing.php           # driver=django
 ├── database/
 │   ├── factories/            # User, Post, Comment
-│   ├── migrations/           # users/sessions, posts/comments, drop email unique, avatar to users
+│   ├── migrations/           # users/sessions, posts/comments, drop email unique, avatar to users, thanks
 │   └── seeders/              # admin + user test accounts
 ├── public/avatars/           # four 100x100 presets, plus uploads/ (gitignored)
 ├── resources/views/
@@ -484,13 +507,15 @@ of it.
 │   ├── partials/             # avatar-picker (signup + profile), stats (footer), pager
 │   └── profile.blade.php     # avatar picker and password form, posting separately
 ├── routes/web.php
-└── tests/Feature/            # posts, auth, admin, hashing, import, avatars, member page,
+└── tests/Feature/            # posts, thanks, auth, admin, hashing, import, avatars, member page,
                               # members list, footer counts, missing post, password change,
                               # the type switch
 ```
 
-`Post` and `Comment` set `const UPDATED_AT = null` and carry `created_at` alone, `comments()`
-orders by `created_at` then `id`, and `password` / `remember_token` stay hidden on the `User` model. `is_staff`
+`Post`, `Comment` and `Thank` set `const UPDATED_AT = null` and carry `created_at` alone, `comments()`
+orders by `created_at` then `id`, `Post::thanks()` is the has-many behind the count and toggle, and
+`User::thanksReceived()` is the `hasManyThrough` behind the public profile total.
+`password` / `remember_token` stay hidden on the `User` model. `is_staff`
 stays out of `#[Fillable]` for the same reason it stays out of a form: nothing a visitor posts may make
 them staff, so the role switch writes it with `forceFill` after its own staff check.
 
@@ -504,7 +529,7 @@ spells the same way in SQL: change one, change the other.
 ## Tests
 
 ```bash
-php artisan test        # 111 feature tests
+php artisan test        # 120 feature tests
 vendor/bin/pint --test  # style
 ```
 

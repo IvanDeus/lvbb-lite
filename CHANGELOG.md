@@ -5,12 +5,20 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.2.0 - 2026-12-15
 
 First release: the whole application is a port of `djbb-lite` (Django 6.1) to Laravel 13.
 
 ### Added
 
+- **Thanks on posts, counted on the public profile** — signed-in writers can toggle a thank on any
+  post at `POST /post/{post}/thank` (`PostController@thank`, `post_thank_store`, behind `auth`),
+  backed by a `thanks` table (`2026_12_15_000000_create_thanks_table`, unique `(post_id, user_id)`)
+  and `App\Models\Thank`. `Post::thanks()` counts them on the index and thread; `User::thanksReceived()`
+  (`hasManyThrough`) feeds the public `/user/{username}` line — `N thanks received` — for everyone.
+  A second POST removes the thank; a guest POST redirects to `/login`, a logged-in GET is a `405`, and
+  `page` rides along so the writer returns to the replies page they were on. `board_thank` joined the
+  `dont_drop` list so `migrate:fresh` on a shared database cannot drop it.
 - **Ten replies to a page** — every comment list is now a page of ten, oldest first: the thread at
   `/post/{post}`, the roll-call at `/admin/comments`, and the table inside `/admin/post/{post}`.
   `Comment::PER_PAGE` holds the number and `Comment::paginateWithin()` is the one way to ask for a page

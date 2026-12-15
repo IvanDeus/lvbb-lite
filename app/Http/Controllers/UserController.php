@@ -50,9 +50,12 @@ class UserController extends Controller
      */
     public function show(Request $request, string $username): View
     {
+        $person = User::where('username', $username)->firstOrFail();
+
         return view('users.show', [
-            'person' => User::where('username', $username)->firstOrFail(),
+            'person' => $person,
             'showEmail' => (bool) $request->user()?->is_staff,
+            'thanksCount' => $person->thanksReceived()->count(),
         ]);
     }
 }
