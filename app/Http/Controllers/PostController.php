@@ -6,6 +6,7 @@ use App\Http\Requests\CommentRequest;
 use App\Http\Requests\PostRequest;
 use App\Models\Comment;
 use App\Models\Post;
+use App\Models\Section;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
@@ -15,8 +16,16 @@ class PostController extends Controller
 {
     public function index(): View
     {
+        $posts = Post::with('author')->withCount(['comments', 'thanks'])->latest('created_at')->get();
+        $sections = Section::query()->orderBy('position')->orderBy('id')->get();
+
         return view('posts.index', [
-            'posts' => Post::with('author')->withCount(['comments', 'thanks'])->latest('created_at')->get(),
+            'posts' => $posts,
+            'sectionGroups' => $sections->map(fn (Section $section) => [
+                'section' => $section,
+                'posts' => $posts->where('section_id', $section->id)->values(),
+            ]),
+            'unsectioned' => $posts->whereNull('section_id')->values(),
         ]);
     }
 
@@ -83,7 +92,11 @@ class PostController extends Controller
 
     public function create(): View
     {
-        return view('posts.form', ['post' => new Post, 'editing' => false]);
+        return view('posts.form', [
+            'post' => new Post,
+            'editing' => false,
+            'sections' => Section::query()->orderBy('position')->orderBy('id')->get(),
+        ]);
     }
 
     public function store(PostRequest $request): RedirectResponse
@@ -101,7 +114,11 @@ class PostController extends Controller
             return redirect()->route('post_detail', $post);
         }
 
-        return view('posts.form', ['post' => $post, 'editing' => true]);
+        return view('posts.form', [
+            'post' => $post,
+            'editing' => true,
+            'sections' => Section::query()->orderBy('position')->orderBy('id')->get(),
+        ]);
     }
 
     public function update(PostRequest $request, Post $post): View|RedirectResponse

@@ -1,6 +1,6 @@
 # lvbb-lite
 
-A Laravel 13 bulletin board. Small: four models, five controllers, Blade views with inline CSS. No
+A Laravel 13 bulletin board. Small: five models, five controllers, Blade views with inline CSS. No
 starter kit, no Node build step, no Tailwind.
 
 ## Non-negotiables
@@ -10,7 +10,7 @@ starter kit, no Node build step, no Tailwind.
 - **This database holds live board data.** Never run `migrate:fresh`, `migrate:reset`, or
   `db:wipe`. Since 2026-10-21 the connection points at a Neon project carrying only this app's
   tables — `board:import-django` reports the legacy tables missing and `ImportDjangoDataTest` skips
-  itself. The 13 tables stay listed under `dont_drop` as a backstop for any database where they do
+  itself. The 14 tables stay listed under `dont_drop` as a backstop for any database where they do
   coexist, including a local cluster set up per README §1b, which starts with only these tables too.
 - **Tests roll back, they do not migrate.** `tests/TestCase.php` uses `DatabaseTransactions`.
   Do not switch it to `RefreshDatabase`.
@@ -55,9 +55,10 @@ starter kit, no Node build step, no Tailwind.
   old board, reports them as rehashable, and lets the Eloquent `hashed` cast pass them through
   instead of double-hashing them. First successful login upgrades the row to bcrypt.
 - `app/Console/Commands/ImportDjangoData.php` (`php artisan board:import-django`) — copies users,
-  posts and comments out of the old board's tables (`auth_user`, `board_post`, `board_comment`),
-  keeping primary keys; idempotent. `copyRows()` takes a `$computed` map for columns that schema does
-  not have (`users.avatar`).
+  sections, posts and comments out of the old board's tables (`auth_user`, `board_section`,
+  `board_post`, `board_comment`), keeping primary keys and carrying each post's `section_id`;
+  idempotent. `copyRows()` takes a `$computed` map for columns that schema does not have
+  (`users.avatar`).
 - `app/Services/AvatarResizer.php` — hand-rolled GD, no image package: centre-crop to a square,
   resample to 100x100, re-encode as the source type. `imagealphablending(false)` plus
   `imagesavealpha(true)` on the destination is what keeps PNG transparency.
@@ -99,6 +100,22 @@ starter kit, no Node build step, no Tailwind.
   (`hasManyThrough(Thank, Post, 'author_id', 'post_id')`) — visible to guests and staff alike. A
   guest POST goes to `/login`, a logged-in GET is a `405`, and deleting a post or author cascades
   its thanks. `board_thank` is in `dont_drop` alongside the other Django tables.
+- **Post sections are staff-managed and collapsible on the index.** `sections` holds `name`
+  (`varchar(150)`) and unsigned `position`, with `Section` having no timestamps; `posts.section_id`
+  is nullable with `nullOnDelete()`, so deleting a section leaves its posts uncategorized. Staff
+  create, rename, move and delete sections at `/admin/sections` inside the `/admin` group's
+  `['auth', 'staff']` middleware (`AdminController@storeSection`, `renameSection`, `moveSection`,
+  `destroySection`; route names `admin_sections*`). Names validate as `required|string|max:150`;
+  `moveSection` locks rows ordered by `(position, id)` in a transaction, swaps one neighbour and
+  rewrites positions `1..n`, with end moves as no-ops. `PostRequest` accepts nullable
+  `section_id` existing in `sections,id`, and `Post::section()` is the `belongsTo`; any signed-in
+  writer can file their own post, but only staff alter sections. `PostController::index` keeps
+  `posts` and adds `sectionGroups` (ordered, including empty sections) plus `unsectioned`;
+  `posts/index.blade.php` renders native `<details class="post-section">` groups with Expand all /
+  Collapse all buttons and `localStorage` key `lvbb.sections.collapsed`, and
+  `posts/_summary.blade.php` is the shared post card. `DatabaseSeeder` creates `Literature reviews`
+  (position 1) and `Other stuff` (position 2), skipping names that already exist; `board_section` is
+  in `dont_drop` beside the other Django tables.
 - **Every comment list is ten to a page, oldest first.** `Comment::PER_PAGE` is the number and
   `Comment::paginateWithin()` is the only way to ask for a page of it: it clamps the requested page into
   the range that exists *before* running the query, because `?page=99` on a three-reply thread otherwise
@@ -148,7 +165,7 @@ starter kit, no Node build step, no Tailwind.
 
 ```bash
 php artisan serve --host=127.0.0.1 --port=7112   # dev server (0.0.0.0 to answer on every interface)
-php artisan test                                 # 120 feature tests, against the configured database
+php artisan test                                 # 127 feature tests, against the configured database
 vendor/bin/pint                                  # fix style (pint --test to check)
 php artisan migrate                              # apply the migrations to Neon or to a local cluster
 ```

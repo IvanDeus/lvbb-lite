@@ -18,6 +18,16 @@
       @error('body')<p class="errorlist">{{ $message }}</p>@enderror
       <textarea class="field" name="body" id="body" rows="8" placeholder="What is on the board?" required>{{ old('body', $post->body) }}</textarea>
     </p>
+    <p>
+      <label for="section_id">Section</label>
+      @error('section_id')<p class="errorlist">{{ $message }}</p>@enderror
+      <select class="field" name="section_id" id="section_id">
+        <option value="" @selected((string) old('section_id', $post->section_id) === '')>No section</option>
+        @foreach ($sections as $section)
+          <option value="{{ $section->id }}" @selected((string) old('section_id', $post->section_id) === (string) $section->id)>{{ $section->name }}</option>
+        @endforeach
+      </select>
+    </p>
     <button type="submit">{{ $editing ? 'Save' : 'Publish' }}</button>
   </form>
 @endsection

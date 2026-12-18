@@ -20,6 +20,7 @@ class PostRequest extends FormRequest
         return [
             'title' => ['required', 'max:200'],
             'body' => ['required'],
+            'section_id' => ['nullable', 'integer', 'exists:sections,id'],
         ];
     }
 }

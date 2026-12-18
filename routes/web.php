@@ -53,6 +53,11 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'posts'])->name('admin_posts');
     Route::get('/comments', [AdminController::class, 'comments'])->name('admin_comments');
     Route::get('/users', [AdminController::class, 'users'])->name('admin_users');
+    Route::get('/sections', [AdminController::class, 'sections'])->name('admin_sections');
+    Route::post('/sections', [AdminController::class, 'storeSection'])->name('admin_sections_store');
+    Route::post('/sections/{section}/rename', [AdminController::class, 'renameSection'])->whereNumber('section')->name('admin_section_update');
+    Route::post('/sections/{section}/move', [AdminController::class, 'moveSection'])->whereNumber('section')->name('admin_section_move');
+    Route::post('/sections/{section}/delete', [AdminController::class, 'destroySection'])->whereNumber('section')->name('admin_section_delete');
     Route::get('/post/{post}', [AdminController::class, 'post'])->whereNumber('post')->name('admin_post');
     Route::post('/post/{post}/delete', [AdminController::class, 'destroyPost'])->whereNumber('post')->name('admin_post_delete');
     Route::post('/comment/{comment}/delete', [AdminController::class, 'destroyComment'])->whereNumber('comment')->name('admin_comment_delete');

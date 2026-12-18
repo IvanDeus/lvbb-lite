@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Comment;
 use App\Models\Post;
+use App\Models\Section;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -40,8 +41,16 @@ class ImportDjangoDataTest extends TestCase
             ]);
         }
 
+        foreach (DB::table('board_section')->get() as $row) {
+            $this->assertDatabaseHas('sections', ['id' => $row->id, 'name' => $row->name, 'position' => $row->position]);
+        }
+
         foreach (DB::table('board_post')->get() as $row) {
-            $this->assertDatabaseHas('posts', ['id' => $row->id, 'author_id' => $row->author_id]);
+            $this->assertDatabaseHas('posts', [
+                'id' => $row->id,
+                'author_id' => $row->author_id,
+                'section_id' => $row->section_id,
+            ]);
 
             // Laravel's timestamp() columns are second precision while Django's are microseconds,
             // so the copied value may round by one second. Nothing coarser than that is allowed.
@@ -57,14 +66,14 @@ class ImportDjangoDataTest extends TestCase
     public function test_rerunning_the_import_does_not_duplicate_or_overwrite(): void
     {
         Artisan::call('board:import-django');
-        $counts = [User::count(), Post::count(), Comment::count()];
+        $counts = [User::count(), Section::count(), Post::count(), Comment::count()];
 
         $post = Post::firstWhere('id', DB::table('board_post')->value('id'));
         $post?->update(['title' => 'Edited in Laravel']);
 
         Artisan::call('board:import-django');
 
-        $this->assertSame($counts, [User::count(), Post::count(), Comment::count()]);
+        $this->assertSame($counts, [User::count(), Section::count(), Post::count(), Comment::count()]);
 
         if ($post) {
             $this->assertSame('Edited in Laravel', $post->fresh()->title);

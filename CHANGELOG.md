@@ -5,6 +5,47 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.3.0 - 2026-12-18
+
+### Added
+
+- **Collapsible post sections** — `sections` (`2026_12_18_000000_create_sections_table`) holds a
+  `name` capped at 150 characters and an unsigned `position`; `App\Models\Section` has no timestamps,
+  `Section::posts()` is the `hasMany`, and `Post::section()` is a nullable `belongsTo` whose
+  `posts.section_id` uses `nullOnDelete()`, so deleting a section leaves its posts on the board under
+  `Uncategorized`. Staff manage sections at `/admin/sections` (`AdminController@sections`) behind the
+  `/admin` group's `['auth', 'staff']` middleware: a create form, an inline rename form, up/down
+  buttons and delete, backed by `POST /admin/sections` (`admin_sections_store`),
+  `POST /admin/sections/{section}/rename` (`admin_section_update`),
+  `POST /admin/sections/{section}/move` (`admin_section_move`) and
+  `POST /admin/sections/{section}/delete` (`admin_section_delete`). Names validate as
+  `required|string|max:150`; each move runs in a transaction with `lockForUpdate()`, swaps one
+  neighbour in `(position, id)` order and rewrites every position to `1..n`, so ties and gaps cannot
+  accumulate and an end move is a quiet no-op. `PostRequest` validates `section_id` as
+  `nullable|integer|exists:sections,id`, and the post form offers the ordered sections with a
+  `No section` choice — any signed-in writer can file their own post, while only staff can change the
+  sections themselves.
+- **The index folds itself into sections** — `PostController::index` loads sections in
+  `(position, id)` order and groups the newest-first `posts` collection into `sectionGroups` and
+  `unsectioned`, keeping `posts` in the view data. `resources/views/posts/index.blade.php` prints one
+  native `<details class="post-section">` per section (empty ones included, with "No posts in this
+  section yet."), then `Uncategorized` when needed, with a name and post count in each summary.
+  Expand all / Collapse all buttons sit above the list, and a small inline script remembers each
+  section's collapsed state in `localStorage` (`lvbb.sections.collapsed`) while the `<details>`
+  element still collapses natively without JavaScript. `posts/_summary.blade.php` holds the shared
+  post card; `layouts/app.blade.php` gains the section styles. `DatabaseSeeder` creates
+  `Literature reviews` at position 1 and `Other stuff` at position 2, skipping names that already
+  exist, and `board_section` joined the `dont_drop` list beside the other Django tables.
+- **`board:import-django` carries sections too** — `ImportDjangoData` now requires `board_section`,
+  copies it into `sections` before posts, includes `board_post.section_id` in the post rows and
+  keeps the idempotent skip-existing behaviour; `ImportDjangoDataTest` checks copied sections and
+  post section ids.
+- **Section tests** — `tests/Feature/SectionTest.php` adds seven cases (97 assertions) covering guest
+  redirects and non-staff `403` for every section action, create and rename with the 150-character
+  boundary, move ordering and end no-ops, deleting without losing posts, the collapsible index markup
+  and ordering, assigning and clearing a section from the post form, and the seeder's two sections;
+  the suite is now 127 feature tests.
+
 ## 0.2.0 - 2026-12-15
 
 First release: the whole application is a port of `djbb-lite` (Django 6.1) to Laravel 13.

@@ -11,12 +11,12 @@ class ImportDjangoData extends Command
 {
     protected $signature = 'board:import-django';
 
-    protected $description = 'Copy users, posts and comments out of the djbb-lite tables that share this database';
+    protected $description = 'Copy users, sections, posts and comments out of the djbb-lite tables that share this database';
 
-    private const LEGACY_TABLES = ['auth_user', 'board_post', 'board_comment'];
+    private const LEGACY_TABLES = ['auth_user', 'board_section', 'board_post', 'board_comment'];
 
     /**
-     * Django primary keys are carried over so author_id and post_id keep pointing at the
+     * Django primary keys are carried over so author_id, section_id and post_id keep pointing at the
      * same rows; sequences are re-synced afterwards.
      */
     private const MAPS = [
@@ -24,9 +24,13 @@ class ImportDjangoData extends Command
             'table' => 'auth_user',
             'columns' => ['id', 'username', 'email', 'password', 'is_staff', 'date_joined' => 'created_at'],
         ],
+        'sections' => [
+            'table' => 'board_section',
+            'columns' => ['id', 'name', 'position'],
+        ],
         'posts' => [
             'table' => 'board_post',
-            'columns' => ['id', 'title', 'body', 'author_id', 'created_at'],
+            'columns' => ['id', 'title', 'body', 'author_id', 'section_id', 'created_at'],
         ],
         'comments' => [
             'table' => 'board_comment',

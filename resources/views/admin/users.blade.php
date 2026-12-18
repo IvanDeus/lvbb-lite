@@ -4,7 +4,7 @@
 
 @section('content')
   <h2>Users</h2>
-  <p><a href="{{ route('admin_posts') }}">Posts</a> &middot; <a href="{{ route('admin_comments') }}">Comments</a></p>
+  <p><a href="{{ route('admin_posts') }}">Posts</a> &middot; <a href="{{ route('admin_comments') }}">Comments</a> &middot; <a href="{{ route('admin_sections') }}">Sections</a></p>
 
   <table>
     <tr><th>Avatar</th><th>Name</th><th>E-mail</th><th>Last action</th></tr>

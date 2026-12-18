@@ -13,9 +13,15 @@ A deliberately small bulletin board built with Laravel. No starter kit, no Boots
 - **Thanks** — signed-in writers can thank or unthank any post once from its thread; the index and
   thread show the count, and the public member page shows the total thanks that writer's posts have
   received for everyone.
+- **Collapsible sections** — the index groups posts into native `<details>` sections with Expand all /
+  Collapse all buttons and remembers each section's open state in `localStorage`. Staff create,
+  rename, reorder and delete sections at `/admin/sections` (150-character names); a post picks its
+  section in the post form, unsectioned posts show under Uncategorized, and deleting a section keeps
+  its posts.
 - **Author-only editing** — you can edit or delete your own posts.
 - **Staff override** — staff users can edit or delete *anyone's* post.
-- **`/admin`** — a hand-rolled list of posts and comments with delete buttons, staff only.
+- **`/admin`** — a hand-rolled list of posts and comments with delete buttons, staff only, alongside
+  `/admin/sections`, `/admin/users`, and the per-post detail page.
 - **Read-only profiles in the admin** — `/admin/users` lists every writer's avatar, name, e-mail and
   last action. The list is a table with no form, no button and no link in it.
 - **Anonymous read access** — browsing needs no account; writing does.
@@ -151,7 +157,7 @@ there.
 2. **`channel_binding` is not a Laravel connection key.** The stock `PostgresConnector` would drop
    it silently, leaving SCRAM channel binding off. `app/Database/Connectors/PostgresConnector.php`
    adds it to the DSN and is bound in `AppServiceProvider` under `db.connector.pgsql`.
-3. **`dont_drop` guards somebody else's tables.** `config/database.php` lists 13 tables belonging to
+3. **`dont_drop` guards somebody else's tables.** `config/database.php` lists 14 tables belonging to
    the board this project was ported from under `dont_drop`, so `migrate:fresh` and `db:wipe` skip
    them instead of deleting a schema they do not own. The current database holds none of them, but
    neither command is ever the right thing to run against a live board anyway.
@@ -163,15 +169,16 @@ The connection string is either the pooled Neon endpoint of
 [1b](#1b-setting-up-a-local-postgresql-database). Everything below runs the same on both.
 
 ```bash
-# 1. create the Laravel tables (users, sessions, posts, comments, cache, jobs, migrations)
+# 1. create the Laravel tables (users, sessions, posts, comments, sections, cache, jobs, migrations)
 php artisan migrate
 
-# 2. then, on an empty database, the two test accounts
+# 2. then, on an empty database, the two test accounts and the two example sections
 php artisan db:seed
 ```
 
-`db:seed` skips an account whose username is already there, so re-running it on a board that has been
-used is a no-op rather than a second `admin`.
+`db:seed` creates the sections `Literature reviews` (first) and `Other stuff` (second), then the two
+test accounts. It skips a section whose name and an account whose username is already there, so
+re-running it on a board that has been used is a no-op rather than a second `admin`.
 
 ## Quick start
 
@@ -189,7 +196,7 @@ whatever network the host is on.
 
 | Username | Password  | Type    | Can                                                        |
 | -------- | --------- | ------- | ---------------------------------------------------------- |
-| `admin`  | `pass123` | staff   | Everything, `/admin` including `/admin/users`, e-mails on member pages |
+| `admin`  | `pass123` | staff   | Everything, `/admin` including `/admin/users` and `/admin/sections`, e-mails on member pages |
 | `user`   | `zxc123`  | regular | Own posts only, no `/admin`, no e-mails on member pages     |
 
 These are seeded for manual testing only (`php artisan db:seed`, which skips accounts that
@@ -200,8 +207,8 @@ internet.
 
 Route names follow their paths, and the POST twin of a GET route gets a `_store` suffix. Two shapes in
 the list are worth knowing: `/profile` splits the avatar (`POST /profile`) from the password
-(`POST /profile/password`), so a view never asks which button was pressed; and `/admin/users` is a
-page this app writes itself, because nothing here generates an admin for it.
+(`POST /profile/password`), so a view never asks which button was pressed; and `/admin/users` and
+`/admin/sections` are pages this app writes itself, because nothing here generates an admin for them.
 
 | Method     | Path                        | Name                  | Controller action     | Notes                    |
 | ---------- | --------------------------- | --------------------- | --------------------- | ------------------------ |
@@ -229,6 +236,11 @@ page this app writes itself, because nothing here generates an admin for it.
 | `GET`      | `/admin`                    | `admin_posts`         | `AdminController@posts` | staff                  |
 | `GET`      | `/admin/comments`           | `admin_comments`      | `@comments`            | staff, ten a page        |
 | `GET`      | `/admin/users`              | `admin_users`         | `@users`               | staff, read-only         |
+| `GET`      | `/admin/sections`           | `admin_sections`      | `@sections`            | staff, section manager   |
+| `POST`     | `/admin/sections`           | `admin_sections_store` | `@storeSection`       | staff, name max 150      |
+| `POST`     | `/admin/sections/{section}/rename` | `admin_section_update` | `@renameSection` | staff              |
+| `POST`     | `/admin/sections/{section}/move`   | `admin_section_move`   | `@moveSection`   | staff, up or down  |
+| `POST`     | `/admin/sections/{section}/delete` | `admin_section_delete` | `@destroySection` | staff             |
 | `GET`      | `/admin/post/{post}`        | `admin_post`          | `@post`                | staff, ten replies a page |
 | `POST`     | `/admin/post/{post}/delete` | `admin_post_delete`   | `@destroyPost`         | staff                    |
 | `POST`     | `/admin/comment/{c}/delete` | `admin_comment_delete` | `@destroyComment`     | staff                    |
@@ -265,6 +277,9 @@ that page may end the right to use it.
 away from a guest, so an anonymous POST to a post's URL is a redirect to `/login` and not a write.
 `post_thank_store` sits in the same group, so a guest's thank POST is redirected to `/login`, a
 logged-in GET is a `405`, and a second POST toggles the writer's own thank row back off.
+`/admin/sections` and every section write sit inside the `/admin` group behind `['auth', 'staff']`, so
+only staff create, rename, reorder or delete sections; any signed-in writer can choose a section for
+their own post on the post form, where `section_id` is validated as a nullable existing `sections.id`.
 
 Two rules about names are worth stating. The login lookup is **case-sensitive**
 (`user` ≠ `USER`), while the signup check is **case-insensitive** — a name that differs from an
@@ -433,6 +448,39 @@ post that account wrote — and it is public like the face and name: guests and 
 the same figure, while the e-mail line stays staff-only. Deleting a post or an author cascades its
 thanks away.
 
+### Collapsible sections
+
+`App\Models\Section` lives in `sections` (`2026_12_18_000000_create_sections_table`), holding a `name`
+of at most 150 characters and an unsigned `position`; `Post::section()` is a `belongsTo` over a nullable
+`posts.section_id` with `nullOnDelete()`, so deleting a section leaves its posts on the board under
+`Uncategorized`. `PostRequest` validates `section_id` as `nullable|integer|exists:sections,id`, and
+the post form renders the sections in `(position, id)` order with an empty `No section` option, so a
+writer can file their own post while only staff can alter the sections themselves.
+
+`AdminController` owns the staff manager at `/admin/sections` (`admin_sections`): the page lists each
+section with its post count, an inline rename form, up/down buttons and a delete button, and a small
+create form above the table. The write routes are `POST /admin/sections` (`storeSection`),
+`POST /admin/sections/{section}/rename`, `POST /admin/sections/{section}/move` and
+`POST /admin/sections/{section}/delete`, all named with `admin_section_*`; every route is inside the
+`/admin` group's `['auth', 'staff']` middleware, so a guest goes to `/login` and a logged-in non-staff
+writer gets `403`. Renaming and creating enforce `required|string|max:150`. `moveSection` runs in a
+transaction with `lockForUpdate()` over sections ordered by `(position, id)`, swaps the chosen row with
+its neighbour, and rewrites every position to `1..n`; moving the first row up or the last row down is
+a quiet no-op.
+
+`PostController::index` loads the ordered sections and groups the existing newest-first `$posts`
+collection by `section_id`, passing `sectionGroups` and `unsectioned` while keeping `posts` for
+existing callers. `resources/views/posts/index.blade.php` renders one native
+`<details class="post-section">` per group — empty ones included, with "No posts in this section yet."
+— followed by `Uncategorized` when any post has no section. The summary prints the name and post
+count, Expand all / Collapse all buttons toggle every group, and a small inline script persists each
+section's collapsed state in `localStorage` under `lvbb.sections.collapsed`; without JavaScript the
+native `<details>` still opens and closes individually. `posts/_summary.blade.php` holds the single
+post card both the index and its tests can rely on. `DatabaseSeeder` creates `Literature reviews`
+position 1 and `Other stuff` position 2, skipping a section whose name already exists.
+`board:import-django` copies `board_section` rows into `sections` and carries `board_post.section_id`
+across with each post. `board_section` is listed in `dont_drop` beside the other Django tables.
+
 ### The three footer numbers
 
 Every page closes with a small bordered panel above the credit line: `5 users · 4 comments ·
@@ -484,7 +532,7 @@ of it.
 │   │   ├── Middleware/       # EnsureUserIsStaff (alias: staff)
 │   │   └── Requests/         # PostRequest, CommentRequest, RegisterRequest, ProfileRequest,
 │   │                         # PasswordRequest, and Concerns/GathersAvatar, the shared avatar rules
-│   ├── Models/               # Post, Comment, Thank, User
+│   ├── Models/               # Section, Post, Comment, Thank, User
 │   ├── Services/             # AvatarResizer (GD crop + resample), AvatarStore (write + cleanup)
 │   ├── Validation/PasswordSimilarity.php  # the similarity rule inside PasswordRequest
 │   └── View/Composers/BoardCounts.php     # the three footer numbers, on every page
@@ -494,24 +542,26 @@ of it.
 │   ├── filesystems.php       # avatars disk, rooted at public/avatars
 │   └── hashing.php           # driver=django
 ├── database/
-│   ├── factories/            # User, Post, Comment
-│   ├── migrations/           # users/sessions, posts/comments, drop email unique, avatar to users, thanks
-│   └── seeders/              # admin + user test accounts
+│   ├── factories/            # User, Section, Post, Comment
+│   ├── migrations/           # users/sessions, posts/comments, drop email unique, avatar to users, thanks, sections
+│   └── seeders/              # two example sections, admin + user test accounts
 ├── public/avatars/           # four 100x100 presets, plus uploads/ (gitignored)
 ├── resources/views/
 │   ├── layouts/app.blade.php # header, nav, inline CSS, flashes, footer
-│   ├── posts/                # index, show, form, confirm_delete, missing
+│   ├── posts/                # index, show, form, confirm_delete, missing, _summary
 │   ├── users/                # show (one member, avatar at full size), index (the staff roll-call)
 │   ├── auth/                 # login, signup
-│   ├── admin/                # posts, post, comments, users (read-only)
+│   ├── admin/                # posts, post, comments, users (read-only), sections
 │   ├── partials/             # avatar-picker (signup + profile), stats (footer), pager
 │   └── profile.blade.php     # avatar picker and password form, posting separately
 ├── routes/web.php
-└── tests/Feature/            # posts, thanks, auth, admin, hashing, import, avatars, member page,
-                              # members list, footer counts, missing post, password change,
-                              # the type switch
+└── tests/Feature/            # posts, thanks, sections, auth, admin, hashing, import, avatars,
+                              # member page, members list, footer counts, missing post,
+                              # password change, the type switch
 ```
 
+`Section` has no timestamps and is ordered by `(position, id)`; `Post::section()` is the nullable
+`belongsTo`, and `section_id` is in `Post`'s `#[Fillable]` only through `PostRequest`'s validation.
 `Post`, `Comment` and `Thank` set `const UPDATED_AT = null` and carry `created_at` alone, `comments()`
 orders by `created_at` then `id`, `Post::thanks()` is the has-many behind the count and toggle, and
 `User::thanksReceived()` is the `hasManyThrough` behind the public profile total.
@@ -529,7 +579,7 @@ spells the same way in SQL: change one, change the other.
 ## Tests
 
 ```bash
-php artisan test        # 120 feature tests
+php artisan test        # 127 feature tests
 vendor/bin/pint --test  # style
 ```
 
