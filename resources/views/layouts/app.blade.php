@@ -7,8 +7,11 @@
   <style>
     :root { color-scheme: light dark; }
     body { font-family: system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 1.5rem 1rem; line-height: 1.5; }
-    header { display: flex; align-items: baseline; gap: 1rem; border-bottom: 2px solid currentColor; padding-bottom: .5rem; margin-bottom: 1.5rem; }
-    header h1 { font-size: 1.25rem; margin: 0; flex: 1; }
+    header { border-bottom: 2px solid currentColor; padding-bottom: .5rem; margin-bottom: 1.5rem; }
+    .header-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+    header h1 { font-size: 1.25rem; margin: 0; }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; margin-top: .5rem; }
+    .header-row .header-actions { margin-top: 0; }
     a { color: #0a6cff; }
     .post, .comment { border: 1px solid rgba(128,128,128,.4); border-radius: .5rem; padding: .75rem 1rem; margin-bottom: .75rem; }
     .post h2, .comment h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
@@ -52,20 +55,28 @@
 </head>
 <body>
   <header>
-    <h1><a href="{{ route('post_list') }}" style="color:inherit;text-decoration:none">Bulletin Board</a></h1>
+    <div class="header-row">
+      <h1><a href="{{ route('post_list') }}" style="color:inherit;text-decoration:none">Bulletin Board</a></h1>
+      @auth
+        <span>hi, <a href="{{ route('profile') }}"><img class="avatar" src="{{ auth()->user()->avatarUrl() }}" alt="" width="24" height="24">{{ auth()->user()->username }}</a></span>
+      @else
+        <span class="header-actions">
+          <a href="{{ route('login') }}">log in</a>
+          <a href="{{ route('signup') }}">sign up</a>
+        </span>
+      @endauth
+    </div>
     @auth
-      <span>hi, <a href="{{ route('profile') }}"><img class="avatar" src="{{ auth()->user()->avatarUrl() }}" alt="" width="24" height="24">{{ auth()->user()->username }}</a></span>
-      <a href="{{ route('post_create') }}">new post</a>
-      @if (auth()->user()->is_staff)
-        <a href="{{ route('admin_posts') }}">admin</a>
-      @endif
-      <form method="post" action="{{ route('logout') }}" style="display:inline">
-        @csrf
-        <button type="submit" style="all:unset;cursor:pointer;color:#0a6cff;text-decoration:underline">log out</button>
-      </form>
-    @else
-      <a href="{{ route('login') }}">log in</a>
-      <a href="{{ route('signup') }}">sign up</a>
+      <nav class="header-actions">
+        <a href="{{ route('post_create') }}">new post</a>
+        @if (auth()->user()->is_staff)
+          <a href="{{ route('admin_posts') }}">admin</a>
+        @endif
+        <form method="post" action="{{ route('logout') }}" style="display:inline">
+          @csrf
+          <button type="submit" style="all:unset;cursor:pointer;color:#0a6cff;text-decoration:underline">log out</button>
+        </form>
+      </nav>
     @endauth
   </header>
 
