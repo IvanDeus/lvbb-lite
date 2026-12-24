@@ -5,7 +5,7 @@
 @section('content')
   <h2>{{ $editing ? 'Edit post' : 'New post' }}</h2>
 
-  <form method="post" action="{{ $editing ? route('post_update_store', $post) : route('post_store') }}">
+  <form method="post" action="{{ $editing ? route('post_update_store', $post) : route('post_store') }}" enctype="multipart/form-data">
     @csrf
     <p>
       <label for="title">Title</label>
@@ -28,6 +28,36 @@
         @endforeach
       </select>
     </p>
+    <fieldset class="picture-field">
+      <legend>Add pictures</legend>
+      @error('images')<p class="errorlist">{{ $message }}</p>@enderror
+      @foreach ($errors->get('images.*') as $messages)
+        @foreach ($messages as $message)
+          <p class="errorlist">{{ $message }}</p>
+        @endforeach
+      @endforeach
+      <input class="field" type="file" name="images[]" id="images" accept="image/jpeg,image/png,image/webp" multiple>
+      <p class="meta">JPG, PNG or WebP, resized to fit 400&times;300 px. The upload folder is capped at 1 GB.</p>
+    </fieldset>
+    @if ($post->exists && $post->images->isNotEmpty())
+      <fieldset class="picture-remove">
+        <legend>Pictures on this post</legend>
+        @error('remove_images')<p class="errorlist">{{ $message }}</p>@enderror
+        @foreach ($errors->get('remove_images.*') as $messages)
+          @foreach ($messages as $message)
+            <p class="errorlist">{{ $message }}</p>
+          @endforeach
+        @endforeach
+        <div class="picture-choices">
+          @foreach ($post->images as $picture)
+            <label class="picture-choice">
+              <img src="{{ $picture->url() }}" alt="Picture on {{ $post->title }}" width="{{ $picture->width }}" height="{{ $picture->height }}" loading="lazy">
+              <span><input type="checkbox" name="remove_images[]" value="{{ $picture->id }}" @checked(in_array($picture->id, array_map('intval', (array) old('remove_images', []))))> remove picture</span>
+            </label>
+          @endforeach
+        </div>
+      </fieldset>
+    @endif
     <button type="submit">{{ $editing ? 'Save' : 'Publish' }}</button>
   </form>
 @endsection

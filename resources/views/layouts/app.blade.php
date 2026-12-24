@@ -30,6 +30,13 @@
     .avatars label { display: flex; flex-direction: column; align-items: center; gap: .2rem; font-size: .75rem; cursor: pointer; }
     .avatars img { border: 1px solid rgba(128,128,128,.4); border-radius: 50%; }
     .body { white-space: pre-wrap; margin: 0 0 .5rem; }
+    .post-pictures { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 .5rem; }
+    .post-pictures img { max-width: 100%; height: auto; border: 1px solid rgba(128,128,128,.4); border-radius: .35rem; }
+    .picture-field, .picture-remove { border: 1px solid rgba(128,128,128,.4); border-radius: .5rem; padding: .5rem .75rem; margin: 0 0 .75rem; }
+    .picture-field legend, .picture-remove legend { font-weight: 600; padding: 0 .25rem; }
+    .picture-choices { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
+    .picture-choice { display: flex; flex-direction: column; gap: .25rem; font-size: .8rem; }
+    .picture-choice img { max-width: 160px; height: auto; border: 1px solid rgba(128,128,128,.4); border-radius: .35rem; }
     .field { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: .5rem; margin: .35rem 0 .75rem; }
     .actions { display: flex; gap: .75rem; align-items: center; margin-top: .5rem; }
     .pager { display: flex; gap: .75rem; align-items: center; font-size: .85rem; margin: .75rem 0; }

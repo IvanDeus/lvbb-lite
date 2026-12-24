@@ -128,7 +128,7 @@ class AdminController extends Controller
     public function post(Request $request, Post $post): View
     {
         return view('admin.post', [
-            'post' => $post->load('author'),
+            'post' => $post->load(['author', 'images']),
             'comments' => Comment::paginateWithin($post->comments()->with('author'), $request->integer('page')),
         ]);
     }

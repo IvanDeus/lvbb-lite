@@ -6,6 +6,13 @@
   <h2>{{ $post->title }}</h2>
   <p class="meta"><img class="avatar" src="{{ $post->author->avatarUrl() }}" alt="" width="24" height="24">{{ $post->author->username }} &middot; {{ $post->created_at->format('Y-m-d H:i') }} &middot; #{{ $post->id }}</p>
   <p class="body">{{ $post->body }}</p>
+  @if ($post->images->isNotEmpty())
+    <div class="post-pictures">
+      @foreach ($post->images as $picture)
+        <img src="{{ $picture->url() }}" alt="Picture on {{ $post->title }}" width="{{ $picture->width }}" height="{{ $picture->height }}" loading="lazy">
+      @endforeach
+    </div>
+  @endif
 
   <div class="actions">
     <a href="{{ route('post_update', $post) }}">edit</a>

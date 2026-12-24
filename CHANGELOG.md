@@ -5,6 +5,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.0 - 2026-12-24
+
+### Added
+
+- **Pictures on posts** — `post_images` (`2026_12_24_000000_create_post_images_table`) stores each
+  resized picture (`post_id` cascade, generated `name`, `width`, `height`, `created_at`);
+  `Post::images()` is the id-ordered `hasMany`, and deleting a `Post` or `PostImage` removes its
+  file through `PostPictureStore::forget()`. `App\Services\PostPictureResizer` decodes JPG, PNG or
+  WebP with GD, applies EXIF orientation, scales to fit inside 400×300 px without upscaling and
+  re-encodes in its source format (alpha preserved). `PostPictureStore` writes
+  `posts/<32 hex>.<jpeg|png|webp>` to the `uploads` disk and rejects a batch that would push every
+  file on that disk past `uploads.max_total_bytes` (`config/uploads.php`,
+  `UPLOADS_MAX_TOTAL_BYTES`, default 1 GiB), counting pictures removed in the same edit as freed.
+  `config/filesystems.php` roots the `uploads` disk at `UPLOADS_ROOT`, defaulting to the gitignored
+  `uploads/` folder. `PostRequest` validates multipart `images` arrays (max 2048 KB per file) plus
+  `remove_images`, `PostController` saves and removes them and serves `/uploads/posts/{name}` only
+  for generated names with immutable caching, and the multipart post form, index, thread and admin
+  post page render the pictures. `.env.example` documents both settings and `.gitignore` keeps
+  `/uploads/` out of the repository.
+- **Picture tests** — twelve new cases in `tests/Feature/PostPictureTest.php` cover the
+  env-configurable disk and 1 GiB default, scaling, proportions and non-upscaling, format and
+  transparency preservation, corrupt/GIF/oversized rejection, the shared cap and replacement at the
+  cap, selective removal, post-deletion cleanup, generated-name serving/removal, permissions, and
+  the form markup; the suite is now 139 feature tests.
+
 ## 0.3.0 - 2026-12-18
 
 ### Added

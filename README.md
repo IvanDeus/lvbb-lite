@@ -18,6 +18,11 @@ A deliberately small bulletin board built with Laravel. No starter kit, no Boots
   rename, reorder and delete sections at `/admin/sections` (150-character names); a post picks its
   section in the post form, unsectioned posts show under Uncategorized, and deleting a section keeps
   its posts.
+- **Pictures on posts** — signed-in writers can add JPG, PNG or WebP pictures to a post, several at
+  once, and remove existing ones while editing. Each is decoded, EXIF-oriented and scaled to fit
+  400×300 px without upscaling, re-encoded in its own format under the gitignored `uploads/` folder
+  (`UPLOADS_ROOT`), and served at `/uploads/posts/{name}`; the folder's combined size is capped at
+  1 GB.
 - **Author-only editing** — you can edit or delete your own posts.
 - **Staff override** — staff users can edit or delete *anyone's* post.
 - **`/admin`** — a hand-rolled list of posts and comments with delete buttons, staff only, alongside
@@ -55,19 +60,22 @@ composer install
 
 ### Upload limits
 
-`upload_max_filesize` is 2M on this PHP, which is what `max:2048` in the avatar rules mirrors. A
-bigger file never reaches the validator: PHP drops it, and the form answers
-"The avatar file failed to upload." A body over `post_max_size` (8M) arrives without the CSRF token,
-so the request fails as a 419 page rather than a field error — if avatars ever need to accept bigger
-files, raise both directives and keep the `max:` rule in step with `upload_max_filesize`.
+`upload_max_filesize` is 2M on this PHP, which is what `max:2048` on the avatar and post-picture
+uploads mirrors. A bigger file never reaches the validator: PHP drops it and the field reports an
+upload failure. A post can carry several pictures at once, so the whole multipart body is also
+bounded by `post_max_size` (8M); a body over that arrives without the CSRF token and fails as a 419
+page rather than a field error. If either limit is raised, keep the rules in step with
+`upload_max_filesize`.
 
 ### Environment
 
-Copy `.env.example` to `.env` and fill in two values:
+Copy `.env.example` to `.env` and fill in the two required values (`UPLOADS_*` are optional):
 
 ```bash
 APP_KEY=                     # php artisan key:generate
 DATABASE_URL=postgresql://user:password@ep-xxx-pooler.c-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+UPLOADS_ROOT=uploads                # optional; relative to project root or absolute
+UPLOADS_MAX_TOTAL_BYTES=1073741824  # optional; combined cap over the uploads disk, 1 GiB default
 ```
 
 `config/database.php` throws at boot if neither `DATABASE_URL` nor `DB_HOST` is set, so a
@@ -81,6 +89,8 @@ missing connection string is an immediate error instead of a mysterious 500.
 `ConfigurationUrlParser` splits the URL into host / port / database / user / password and merges
 its query parameters into the connection config, so `sslmode` and `channel_binding` arrive from
 the URL itself; `DB_SSLMODE` / `DB_CHANNEL_BINDING` are the fallbacks for the split-variable form.
+The two `UPLOADS_*` values are optional: post pictures default to the gitignored `uploads/` folder
+with a combined 1 GiB cap.
 
 #### 1a. Getting the DB URL from the Neon console
 
@@ -214,12 +224,13 @@ the list are worth knowing: `/profile` splits the avatar (`POST /profile`) from 
 | ---------- | --------------------------- | --------------------- | --------------------- | ------------------------ |
 | `GET`      | `/`                         | `post_list`           | `PostController@index` | public                   |
 | `GET`      | `/post/{post}`              | `post_detail`         | `@show`                | public, own 404 page, ten replies a page |
+| `GET`      | `/uploads/posts/{name}`     | `post_picture`        | `@picture`             | public, resized picture from the uploads disk |
 | `POST`     | `/post/{post}`              | `comment_store`       | `@storeComment`        | login required           |
 | `POST`     | `/post/{post}/thank`        | `post_thank_store`    | `@thank`               | login required; toggles one thank |
 | `GET`      | `/post/new`                 | `post_create`         | `@create`              | login required           |
-| `POST`     | `/post/new`                 | `post_store`          | `@store`               | login required           |
+| `POST`     | `/post/new`                 | `post_store`          | `@store`               | login required, multipart pictures |
 | `GET`      | `/post/{post}/edit`         | `post_update`         | `@edit`                | author or staff          |
-| `POST`     | `/post/{post}/edit`         | `post_update_store`   | `@update`              | author or staff          |
+| `POST`     | `/post/{post}/edit`         | `post_update_store`   | `@update`              | author or staff, multipart pictures |
 | `GET`      | `/post/{post}/delete`       | `post_delete`         | `@confirmDelete`       | author or staff          |
 | `POST`     | `/post/{post}/delete`       | `post_delete_store`   | `@destroy`             | author or staff          |
 | `GET`      | `/user/{username}`          | `user_detail`         | `UserController@show` | public, e-mail staff-only, thanks total public |
@@ -481,6 +492,27 @@ position 1 and `Other stuff` position 2, skipping a section whose name already e
 `board:import-django` copies `board_section` rows into `sections` and carries `board_post.section_id`
 across with each post. `board_section` is listed in `dont_drop` beside the other Django tables.
 
+### Pictures on posts
+
+`post_images` (`2026_12_24_000000_create_post_images_table`) stores each resized picture as a row:
+`post_id` (cascade delete), generated `name`, `width`, `height` and `created_at`. `Post::images()`
+is the id-ordered `hasMany`, and `PostImage::deleting` calls `PostPictureStore::forget()` to
+unlink the file; deleting a post takes its pictures with it. `PostPictureResizer` decodes each
+upload with GD, applies its EXIF orientation, scales it to fit inside 400×300 px without
+upscaling (rounding the other side and preserving aspect ratio), and re-encodes it in its source
+JPEG, PNG or WebP format so transparency survives. GIF, AVIF, files over 2 MB and unreadable bytes
+are rejected during `PostRequest` validation before anything is written.
+
+`PostPictureStore` writes the prepared bytes under `posts/<32 hex>.<jpeg|png|webp>` on the
+`uploads` disk, measures every file on that disk and refuses a batch that would push the folder
+over `uploads.max_total_bytes` (`config/uploads.php`, `UPLOADS_MAX_TOTAL_BYTES`, default 1 GiB);
+pictures removed in the same edit count as freed space. The disk root comes from `UPLOADS_ROOT` in
+`config/filesystems.php` — relative to the project root or absolute — and defaults to the
+gitignored `uploads/` folder. `PostController::picture` serves `/uploads/posts/{name}` only for a
+generated-name match and marks the response immutable. The post form is multipart, accepts several
+files in `images[]` plus `remove_images[]` checkboxes for existing pictures, and the index, thread
+and admin post page print each picture at its stored dimensions.
+
 ### The three footer numbers
 
 Every page closes with a small bordered panel above the credit line: `5 users · 4 comments ·
@@ -525,6 +557,7 @@ of it.
 ├── app/
 │   ├── Console/Commands/ImportDjangoData.php   # board:import-django
 │   ├── Database/Connectors/PostgresConnector.php  # channel_binding into the DSN
+│   ├── Exceptions/PictureException.php         # rejected or over-cap picture message
 │   ├── Hashing/DjangoHasher.php                # pbkdf2_sha256/sha1 + bcrypt upgrade
 │   ├── Http/
 │   │   ├── Controllers/      # PostController, AuthController, AdminController,
@@ -532,20 +565,22 @@ of it.
 │   │   ├── Middleware/       # EnsureUserIsStaff (alias: staff)
 │   │   └── Requests/         # PostRequest, CommentRequest, RegisterRequest, ProfileRequest,
 │   │                         # PasswordRequest, and Concerns/GathersAvatar, the shared avatar rules
-│   ├── Models/               # Section, Post, Comment, Thank, User
-│   ├── Services/             # AvatarResizer (GD crop + resample), AvatarStore (write + cleanup)
+│   ├── Models/               # Section, Post, PostImage, Comment, Thank, User
+│   ├── Services/             # AvatarResizer (GD crop), AvatarStore, PostPictureResizer, PostPictureStore
 │   ├── Validation/PasswordSimilarity.php  # the similarity rule inside PasswordRequest
 │   └── View/Composers/BoardCounts.php     # the three footer numbers, on every page
 ├── bootstrap/app.php         # routing, staff alias, JSON exception rules
 ├── config/
 │   ├── database.php          # pgsql only, url parsing, dont_drop, emulated prepares
-│   ├── filesystems.php       # avatars disk, rooted at public/avatars
+│   ├── filesystems.php       # avatars disk (public/avatars) and uploads disk (UPLOADS_ROOT)
+│   ├── uploads.php           # combined post-picture cap, default 1 GiB
 │   └── hashing.php           # driver=django
 ├── database/
 │   ├── factories/            # User, Section, Post, Comment
-│   ├── migrations/           # users/sessions, posts/comments, drop email unique, avatar to users, thanks, sections
+│   ├── migrations/           # users/sessions, posts/comments, drop email unique, avatar to users, thanks, sections, post_images
 │   └── seeders/              # two example sections, admin + user test accounts
 ├── public/avatars/           # four 100x100 presets, plus uploads/ (gitignored)
+├── uploads/                  # resized post pictures, created on demand (gitignored)
 ├── resources/views/
 │   ├── layouts/app.blade.php # header, nav, inline CSS, flashes, footer
 │   ├── posts/                # index, show, form, confirm_delete, missing, _summary
@@ -556,15 +591,17 @@ of it.
 │   └── profile.blade.php     # avatar picker and password form, posting separately
 ├── routes/web.php
 └── tests/Feature/            # posts, thanks, sections, auth, admin, hashing, import, avatars,
-                              # member page, members list, footer counts, missing post,
-                              # password change, the type switch
+                              # post pictures, member page, members list, footer counts,
+                              # missing post, password change, the type switch
 ```
 
 `Section` has no timestamps and is ordered by `(position, id)`; `Post::section()` is the nullable
 `belongsTo`, and `section_id` is in `Post`'s `#[Fillable]` only through `PostRequest`'s validation.
 `Post`, `Comment` and `Thank` set `const UPDATED_AT = null` and carry `created_at` alone, `comments()`
 orders by `created_at` then `id`, `Post::thanks()` is the has-many behind the count and toggle, and
-`User::thanksReceived()` is the `hasManyThrough` behind the public profile total.
+`User::thanksReceived()` is the `hasManyThrough` behind the public profile total. `Post::images()`
+is the id-ordered `hasMany` over `PostImage` (`post_id`, `name`, `width`, `height`, `created_at`),
+whose deleting hook removes the stored file through `PostPictureStore::forget()`.
 `password` / `remember_token` stay hidden on the `User` model. `is_staff`
 stays out of `#[Fillable]` for the same reason it stays out of a form: nothing a visitor posts may make
 them staff, so the role switch writes it with `forceFill` after its own staff check.
@@ -579,7 +616,7 @@ spells the same way in SQL: change one, change the other.
 ## Tests
 
 ```bash
-php artisan test        # 127 feature tests
+php artisan test        # 139 feature tests
 vendor/bin/pint --test  # style
 ```
 
@@ -599,16 +636,18 @@ machine can look at the board. The things that would actually bite:
 - Put a real server in front (`php artisan serve` is a development tool), keep `sslmode=require`
   and `channel_binding=require` in the connection string, and re-check `SESSION_COOKIE_SECURE` /
   `APP_URL` behind TLS.
-- Give the web server user write access to `public/avatars/uploads` and nothing else in the docroot.
-  Uploaded avatars are served as static files from there, so they are public by design — which is
-  why only 100x100 re-encodes of the three accepted image types ever reach that folder, never an
-  original or anything else.
+- Give the web server user write access to `public/avatars/uploads` and the post-picture upload
+  root (`uploads/` by default, or `UPLOADS_ROOT`). Avatar uploads are served as static files from
+  the docroot and post pictures through `/uploads/posts/{name}`; both folders only ever receive
+  resized JPG/PNG/WebP re-encodes, never originals or anything else. Keep the post upload folder on
+  persistent storage and account for the 1 GiB cap set by `UPLOADS_MAX_TOTAL_BYTES`.
 
 ## Not included
 
 - Paged topic lists. `/` and `/admin` still answer the whole board in one page — the paging here is the
-  ten replies to a thread. Also absent: edit history, nested replies, markdown, attachments. The avatar
-  upload is the one file the board accepts, and it is resized to 100x100 rather than stored as sent.
+  ten replies to a thread. Also absent: edit history, nested replies, markdown. Avatar and
+  post-picture uploads are the only files the board accepts; both are resized rather than stored as
+  sent, to 100×100 for avatars and at most 400×300 for post pictures.
 - Password reset and e-mail verification.
 - A blocklist of known-leaked passwords. Laravel ships none, and copying a file of about twenty
   thousand of them into a toy board is a thing this repo should not grow; `PasswordRequest` checks

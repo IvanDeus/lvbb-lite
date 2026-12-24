@@ -6,17 +6,23 @@ use App\Http\Requests\CommentRequest;
 use App\Http\Requests\PostRequest;
 use App\Models\Comment;
 use App\Models\Post;
+use App\Models\PostImage;
 use App\Models\Section;
+use App\Services\PostPictureStore;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PostController extends Controller
 {
+    public function __construct(private readonly PostPictureStore $pictures) {}
+
     public function index(): View
     {
-        $posts = Post::with('author')->withCount(['comments', 'thanks'])->latest('created_at')->get();
+        $posts = Post::with(['author', 'images'])->withCount(['comments', 'thanks'])->latest('created_at')->get();
         $sections = Section::query()->orderBy('position')->orderBy('id')->get();
 
         return view('posts.index', [
@@ -43,7 +49,7 @@ class PostController extends Controller
             return response()->view('posts.missing', [], 404);
         }
 
-        $found->load('author');
+        $found->load(['author', 'images']);
 
         return view('posts.show', [
             'post' => $found,
@@ -101,9 +107,11 @@ class PostController extends Controller
 
     public function store(PostRequest $request): RedirectResponse
     {
-        $post = new Post($request->validated());
+        $post = new Post($request->postAttributes());
         $post->author()->associate($request->user());
         $post->save();
+
+        $this->pictures->save($post, $request->pictures());
 
         return redirect()->route('post_detail', $post);
     }
@@ -113,6 +121,8 @@ class PostController extends Controller
         if (! $post->canBeManagedBy($request->user())) {
             return redirect()->route('post_detail', $post);
         }
+
+        $post->load('images');
 
         return view('posts.form', [
             'post' => $post,
@@ -127,9 +137,28 @@ class PostController extends Controller
             return redirect()->route('post_detail', $post);
         }
 
-        $post->fill($request->validated())->save();
+        $post->fill($request->postAttributes())->save();
+
+        $this->pictures->save($post, $request->pictures(), $request->removePictureIds());
 
         return redirect()->route('post_detail', $post);
+    }
+
+    public function picture(string $name): StreamedResponse
+    {
+        if (preg_match(PostImage::NAME, $name) !== 1) {
+            abort(404);
+        }
+
+        $path = 'posts/'.$name;
+
+        if (! Storage::disk('uploads')->exists($path)) {
+            abort(404);
+        }
+
+        return Storage::disk('uploads')->response($path, $name, [
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+        ]);
     }
 
     public function confirmDelete(Request $request, Post $post): View|RedirectResponse

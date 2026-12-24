@@ -8,4 +8,11 @@
     </p>
     {{-- Str::limit(239, '…') reproduces Django's truncatechars:240, which counts the ellipsis --}}
     <p class="body">{{ Str::limit($post->body, 239, '…') }}</p>
+    @if ($post->images->isNotEmpty())
+      <div class="post-pictures">
+        @foreach ($post->images as $picture)
+          <img src="{{ $picture->url() }}" alt="Picture on {{ $post->title }}" width="{{ $picture->width }}" height="{{ $picture->height }}" loading="lazy">
+        @endforeach
+      </div>
+    @endif
   </article>

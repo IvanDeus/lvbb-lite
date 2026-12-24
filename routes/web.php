@@ -13,6 +13,12 @@ Route::get('/', [PostController::class, 'index'])->name('post_list');
 
 Route::get('/post/{post}', [PostController::class, 'show'])->whereNumber('post')->name('post_detail');
 
+// Resized pictures attached to posts are served from the configured uploads disk. The filename
+// pattern is the whole path check: nothing outside what the board itself generated is opened.
+Route::get('/uploads/posts/{name}', [PostController::class, 'picture'])
+    ->where('name', '[0-9a-f]{32}\.(?:jpeg|png|webp)')
+    ->name('post_picture');
+
 Route::get('/user/{username}', [UserController::class, 'show'])->name('user_detail');
 
 // The roll-call behind the users figure in the footer. Not a page a reader came to browse, so

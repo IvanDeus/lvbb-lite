@@ -27,6 +27,9 @@ Homestead.yaml
 *.sqlite
 *.sqlite-journal
 
+# Resized pictures attached to posts — configurable via UPLOADS_ROOT, gitignored
+/uploads/
+
 # Editors and OS
 .idea
 /.vscode

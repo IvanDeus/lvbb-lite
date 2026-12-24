@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PostPictureStore;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -40,8 +41,20 @@ class Post extends Model
         return $this->hasMany(Thank::class);
     }
 
+    public function images(): HasMany
+    {
+        return $this->hasMany(PostImage::class)->orderBy('id');
+    }
+
     public function canBeManagedBy(?User $user): bool
     {
         return $user !== null && ($user->is_staff || $this->author_id === $user->id);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Post $post): void {
+            app(PostPictureStore::class)->forgetPost($post);
+        });
     }
 }

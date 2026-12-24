@@ -1,5 +1,9 @@
 <?php
 
+$uploadsRoot = env('UPLOADS_ROOT', 'uploads');
+$uploadsRoot = is_string($uploadsRoot) && $uploadsRoot !== '' ? $uploadsRoot : 'uploads';
+$uploadsRoot = str_starts_with($uploadsRoot, '/') ? $uploadsRoot : base_path($uploadsRoot);
+
 return [
 
     /*
@@ -55,6 +59,18 @@ return [
             'driver' => 'local',
             'root' => public_path('avatars'),
             'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/avatars',
+            'visibility' => 'public',
+            'throw' => true,
+            'report' => false,
+        ],
+
+        // Resized pictures attached to posts. The root is configurable with UPLOADS_ROOT and
+        // defaults to the gitignored uploads/ directory; the board serves it itself through the
+        // post_picture route, so the folder does not have to live inside public/.
+        'uploads' => [
+            'driver' => 'local',
+            'root' => $uploadsRoot,
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/uploads',
             'visibility' => 'public',
             'throw' => true,
             'report' => false,
