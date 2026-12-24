@@ -13,8 +13,8 @@
     .post, .comment { border: 1px solid rgba(128,128,128,.4); border-radius: .5rem; padding: .75rem 1rem; margin-bottom: .75rem; }
     .post h2, .comment h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
     .section-tools { display: flex; gap: .5rem; margin: 0 0 .75rem; }
-    .post-section { border: 1px solid rgba(128,128,128,.4); border-radius: .5rem; padding: .5rem .75rem; margin-bottom: .75rem; }
-    .post-section > summary { cursor: pointer; padding: .25rem 0; font-weight: 600; }
+    .post-section { border: 1px solid rgba(128,128,128,.4); border-radius: .5rem; padding: 1px; margin-bottom: .75rem; }
+    .post-section > summary { cursor: pointer; padding: .25rem .35rem; font-weight: 600; }
     .post-section > summary .section-count { margin-left: .35rem; font-size: .8rem; font-weight: 400; opacity: .7; }
     .section-posts { margin-top: .5rem; }
     .post-section .post:last-child { margin-bottom: 0; }
